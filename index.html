@@ -74,8 +74,8 @@
                 <div>
                     <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight">K-Stock</h1>
                     <div class="flex items-center gap-1.5">
-                        <span id="modeBadgeDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span id="modeBadgeText" class="text-[11px] font-medium text-slate-500">모의 실시간 시세</span>
+                        <span id="modeBadgeDot" class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+                        <span id="modeBadgeText" class="text-[11px] font-medium text-slate-500">백엔드 API 연동</span>
                     </div>
                 </div>
             </div>
@@ -191,9 +191,10 @@
             <!-- 선택 종목 상세 시세 카드 -->
             <section class="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6 relative overflow-hidden">
                 <!-- 로딩 오버레이 -->
-                <div id="detailLoading" class="hidden absolute inset-0 bg-white/80 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center gap-2">
+                <div id="detailLoading" class="hidden absolute inset-0 bg-white/85 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center gap-2 px-4 text-center">
                     <div class="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
-                    <span class="text-xs font-medium text-slate-500">시세 불러오는 중...</span>
+                    <span class="text-xs font-semibold text-slate-600">실시간 시세 불러오는 중...</span>
+                    <span class="text-[11px] text-slate-400">무료 서버가 절전 중일 경우 첫 로딩에 최대 30초 걸릴 수 있습니다.</span>
                 </div>
 
                 <!-- 종목 헤더 -->
@@ -328,12 +329,11 @@
                     <input
                         id="apiBaseUrlInput"
                         type="url"
-                        placeholder="http://localhost:8000"
+                        placeholder="https://my-first-site-pmlr.onrender.com"
                         class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500"
                     >
                     <p class="text-[11px] text-slate-400 leading-relaxed">
-                        요청 형식: <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-600">GET {URL}/api/stock/{종목코드}</code><br>
-                        백엔드 서버(server.py)가 실행 중이면 실제 국내 시세가 연동됩니다.
+                        기본 클라우드 서버(<code class="bg-slate-100 px-1 py-0.5 rounded text-slate-600">my-first-site-pmlr.onrender.com</code>)가 자동 연결되어 있습니다.
                     </p>
                 </div>
 
@@ -351,9 +351,11 @@
     <script>
         /**
          * ==========================================
-         * 1. 초기 모의 국내 주식 데이터베이스 (테스트용)
+         * 1. 기본 클라우드 백엔드 주소 (고정값) & 모의 종목 DB
          * ==========================================
          */
+        const DEFAULT_CLOUD_API_URL = 'https://my-first-site-pmlr.onrender.com';
+
         const MOCK_STOCKS = {
             '005930': { code: '005930', name: '삼성전자', market: 'KOSPI', prevClose: 73600, price: 74800, open: 73900, high: 75200, low: 73500, volume: 12450120, marketCap: '446.5조', history: [73900, 74100, 73800, 74200, 74500, 74400, 74900, 75100, 74700, 74800] },
             '000660': { code: '000660', name: 'SK하이닉스', market: 'KOSPI', prevClose: 188500, price: 192400, open: 189000, high: 193500, low: 188000, volume: 3821400, marketCap: '140.1조', history: [189000, 189500, 190200, 189800, 191000, 191800, 192900, 193200, 192100, 192400] },
@@ -386,10 +388,10 @@
         let refreshIntervalSec = 60; // 기본 자동 갱신 주기: 1분(60초)
         let autoRefreshTimer = null;
         let appConfig = {
-            mode: 'mock', // 'mock' 또는 'api'
-            apiBaseUrl: 'http://localhost:8000'
+            mode: 'api', // 모든 기기에서 기본으로 실제 API 연동 사용
+            apiBaseUrl: DEFAULT_CLOUD_API_URL
         };
-        let modalTempMode = 'mock';
+        let modalTempMode = 'api';
         const liveStockCache = {};
 
         /**
@@ -497,10 +499,17 @@
                 const savedConfig = localStorage.getItem('kstock_config');
                 if (savedConfig) {
                     appConfig = { ...appConfig, ...JSON.parse(savedConfig) };
-                } else if (window.location.protocol.startsWith('http')) {
-                    // http://localhost:8000 으로 직접 접속한 경우 자동으로 백엔드 API 모드 활성화
+                } else if (
+                    window.location.hostname === 'localhost' ||
+                    window.location.hostname === '127.0.0.1'
+                ) {
+                    // 로컬 PC에서 직접 실행한 경우 로컬 서버 사용
                     appConfig.mode = 'api';
                     appConfig.apiBaseUrl = window.location.origin;
+                } else {
+                    // GitHub Pages 및 모든 외부 기기에서는 Render 고정 서버 자동 연결
+                    appConfig.mode = 'api';
+                    appConfig.apiBaseUrl = DEFAULT_CLOUD_API_URL;
                 }
 
                 const savedInterval = Number(localStorage.getItem('kstock_refresh_interval'));
@@ -548,7 +557,7 @@
                     liveStockCache[normalized.code] = normalized;
                     return normalized;
                 } catch (err) {
-                    showToast(`API 연결 실패 (${err.message}). 백엔드 실행 여부를 확인해 주세요.`, 'error');
+                    showToast(`API 연결 실패 (${err.message}). 잠시 후 다시 시도해 주세요.`, 'error');
                     return liveStockCache[code] || MOCK_STOCKS[code] || null;
                 }
             }
